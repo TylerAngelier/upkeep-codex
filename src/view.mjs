@@ -142,8 +142,27 @@ export function issueRow(i) {
   return row;
 }
 
-// Only create known DOM elements. Ticket HTML, image URLs and link targets
-// never become active page content or trigger requests.
+// The host handles navigation only after an explicit click. No image loads,
+// inline HTML or credentials in links.
+export function webLink(href, text) {
+  if (typeof href !== "string" || !/^https?:\/\//i.test(href)) return;
+  let url;
+  try {
+    url = new URL(href);
+  } catch {
+    return;
+  }
+  if (
+    url.username ||
+    url.password ||
+    !["http:", "https:"].includes(url.protocol)
+  )
+    return;
+  const b = el("button", "external", text || url.hostname);
+  b.title = url.href;
+  b.dataset.url = url.href;
+  return b;
+}
 export function markdown(text) {
   const fragment = el("div", "prose");
   function render(parent, tokens, depth = 0) {
@@ -151,6 +170,10 @@ export function markdown(text) {
       if (t.type === "space" || t.type === "checkbox") continue;
       if (depth > 14) {
         parent.append(t.raw);
+        continue;
+      }
+      if (t.type === "link") {
+        parent.append(webLink(t.href, t.text) ?? t.raw);
         continue;
       }
       if (t.type === "br") {

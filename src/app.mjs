@@ -1,3 +1,5 @@
+import { inspector } from "./inspector.mjs";
+import { splitPane } from "./split.mjs";
 import { App } from "@modelcontextprotocol/ext-apps";
 import { controls } from "./controls.mjs";
 import {
@@ -12,7 +14,7 @@ import {
 } from "./view.mjs";
 import { groups } from "./grouping.mjs";
 const app = new App(
-  { name: "upkeep-lab", version: "0.8.0" },
+  { name: "upkeep-lab", version: "0.9.0" },
   {},
   { autoResize: false },
 );
@@ -20,6 +22,7 @@ const launch = controls(app, el, () => schedule(5000));
 const $ = (id) => document.getElementById(id);
 for (const node of document.querySelectorAll("[data-icon]"))
   node.prepend(icon(node.dataset.icon));
+splitPane($("main"), $("divider"));
 const scopes = [...document.querySelectorAll("[data-scope]")];
 const compact = matchMedia("(max-width:760px)");
 const collapsed = new Set();
@@ -31,7 +34,37 @@ let scope = "all",
   generation = 0,
   timer,
   initialized = false;
+let viewer;
+const trail = [];
+const returnButton = el("button", "return-link");
+$("issueKey").before(returnButton);
+function updateTrail() {
+  returnButton.hidden = !trail.length;
+  if (trail.length) returnButton.textContent = "← " + trail.at(-1).key;
+}
+updateTrail();
+function visit(key) {
+  load(0, 0, false, { key, scope: "all", query: key });
+}
+returnButton.onclick = () => {
+  const dest = trail.at(-1);
+  if (dest) load(dest.offset, 0, false, { ...dest, back: true });
+};
+$("detail").addEventListener("click", async (event) => {
+  const b = event.target.closest("button.external");
+  if (!b) return;
+  try {
+    const r = await app.openLink({ url: b.dataset.url });
+    if (r.isError) throw Error();
+  } catch {
+    b.textContent = b.dataset.url;
+    b.title = "Copy this URL to open it manually";
+  }
+});
 function detail(i) {
+  const tab = viewer?.key === i?.key ? viewer?.tab : undefined;
+  viewer?.dispose();
+  viewer = null;
   const target = $("detail");
   target.replaceChildren();
   $("feedback").textContent = "";
@@ -52,6 +85,7 @@ function detail(i) {
   const session = el("div", "launch");
   target.append(el("h2", "", i.title), session);
   launch(session, i);
+  const overview = el("div", "overview");
   const fields = el("div", "fields");
   for (const [name, symbol, value] of [
     ["Status", status(i.status), label(i.status)],
@@ -69,11 +103,12 @@ function detail(i) {
   ]) {
     const field = el("div", "field"),
       val = el("div", "value");
+    if (name === "Assignee") val.classList.add("assignee");
     val.append(symbol, el("span", "", value));
     field.append(el("span", "", name), val);
     fields.append(field);
   }
-  target.append(fields);
+  overview.append(fields);
   for (const [name, value] of [
     ["Description", i.description || "No description."],
     ["Reason", i.reason],
@@ -81,7 +116,10 @@ function detail(i) {
     ["Resolution", i.summary],
     ["Verification", i.verification?.evidence],
   ])
-    if (value) target.append(el("h3", "", name), markdown(value));
+    if (value) overview.append(el("h3", "", name), markdown(value));
+  const host = el("div", "viewer");
+  target.append(host);
+  viewer = inspector(app, i, host, overview, visit, tab);
   $("aside").scrollTop = 0;
 }
 function highlight() {
@@ -94,6 +132,7 @@ function highlight() {
 function showPanel(show) {
   $("main").classList.toggle("list-only", !show);
   $("panel").setAttribute("aria-pressed", String(show));
+  if (show) viewer?.refresh();
   if (
     !show &&
     document.querySelector(".launch[data-choosing]:not([data-busy])")
@@ -316,12 +355,22 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("focus", () => {
   if (lastCheck && Date.now() - lastCheck >= 5000) refreshVisible();
 });
-function load(start = 0, wait = 0, background = false) {
+function load(start = 0, wait = 0, background = false, destination) {
+  if (
+    !background &&
+    !destination &&
+    trail.length &&
+    (start !== offset || $("query").value !== selected || scope !== "all")
+  ) {
+    trail.length = 0;
+    updateTrail();
+  }
   clearTimeout(pollTimer);
   clearTimeout(timer);
   const id = ++generation;
-  offset = start;
-  if (!background) {
+  const query = destination?.query ?? $("query").value.trim();
+  const filter = destination?.scope ?? scope;
+  if (!background && !destination) {
     $("err").textContent = "";
     $("count").textContent = "Loading…";
   }
@@ -330,17 +379,39 @@ function load(start = 0, wait = 0, background = false) {
     try {
       const r = await app.callServerTool({
         name: "upkeep_browse",
-        arguments: { scope, query: $("query").value.trim(), offset: start },
+        arguments: { scope: filter, query, offset: start },
       });
       if (id !== generation) return;
       if (r.isError || !r.structuredContent?.issues) throw Error();
       const page = r.structuredContent;
       if (background && (document.hidden || editing())) return;
-      if (start && !page.issues.length) return load(0, 0, background);
+      if (!destination && start && !page.issues.length)
+        return load(0, 0, background);
+      if (destination) {
+        if (!page.issues.some((item) => item.key === destination.key))
+          throw Error();
+        if (destination.back) trail.pop();
+        else
+          trail.push({ key: selected, scope, query: $("query").value, offset });
+        updateTrail();
+        scope = filter;
+        $("query").value = query;
+        for (const button of scopes)
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.scope === scope),
+          );
+        selected = destination.key;
+      }
+      const existing = viewer;
       render(page, background);
+      if (background && viewer === existing) viewer?.refresh();
     } catch {
       if (id !== generation) return;
-      if (background)
+      if (destination)
+        $("err").textContent =
+          "Couldn’t open " + destination.key + ". Try searching for it.";
+      else if (background)
         $("err").textContent =
           "Refresh failed. Showing previous results and retrying automatically.";
       else failure();

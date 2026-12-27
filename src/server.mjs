@@ -1,3 +1,4 @@
+import { createDetails, detailInput } from "./details.mjs";
 import { loadWorkflow } from "./workflow.mjs";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -5,7 +6,13 @@ import { createMentions } from "@openai/mcp-extensions/server";
 import { z } from "zod/v4";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createReader, filters, reference, unavailable } from "./reader.mjs";
+import {
+  createReader,
+  executor,
+  filters,
+  reference,
+  unavailable,
+} from "./reader.mjs";
 
 import { ticketMarkdown } from "./drafts.mjs";
 import { links, publicError, reopen, repositories, draft } from "./links.mjs";
@@ -42,7 +49,7 @@ serveStdio(async () => {
   const server = new McpServer({
     name: "upkeep-lab",
     title: "Upkeep Lab",
-    version: "0.8.0",
+    version: "0.9.0",
     icons,
   });
   createMentions(server).setHandler(
@@ -84,7 +91,7 @@ serveStdio(async () => {
     ["global", "upkeep_issues", "Upkeep Lab"],
     ["thread", "upkeep_issues_panel", "Upkeep Issues"],
   ]) {
-    const uri = `ui://upkeep-lab/${surface}-v8`;
+    const uri = `ui://upkeep-lab/${surface}-v9`;
     server.registerResource(name, uri, { title, mimeType }, async () => ({
       contents: [
         {
@@ -128,6 +135,16 @@ serveStdio(async () => {
       _meta: { ui: { visibility: ["app"] } },
     },
     safe(browse),
+  );
+  server.registerTool(
+    "upkeep_ticket_details",
+    {
+      title: "Read ticket details for the issue viewer",
+      inputSchema: detailInput,
+      annotations,
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    safe(createDetails(executor)),
   );
   server.registerTool(
     "upkeep_list_issues",

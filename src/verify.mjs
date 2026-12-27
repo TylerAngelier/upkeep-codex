@@ -20,6 +20,7 @@ try {
       "upkeep_issues",
       "upkeep_issues_panel",
       "upkeep_browse",
+      "upkeep_ticket_details",
       "upkeep_list_issues",
       "upkeep_get_issue",
       "upkeep_get_workflow",
@@ -70,7 +71,12 @@ try {
     assert.ok(data.issues, data.error);
     console.log(name, data.total, "tickets");
   }
-  for (const name of ["upkeep_projects", "upkeep_draft", "upkeep_open"]) {
+  for (const name of [
+    "upkeep_projects",
+    "upkeep_draft",
+    "upkeep_open",
+    "upkeep_ticket_details",
+  ]) {
     assert.deepEqual(tools.find((t) => t.name === name)._meta.ui.visibility, [
       "app",
     ]);
@@ -98,6 +104,10 @@ try {
     assert.ok(!("description" in list.issues[0]));
     const item = await call("upkeep_get_issue", { key });
     assert.equal(item.key, key);
+    const details = await call("upkeep_ticket_details", { key });
+    assert.equal(details.key, key);
+    for (const name of ["comments", "activity", "links", "children"])
+      assert.ok(Array.isArray(details[name].items));
     const refs = await call(mention, {
       query: key.toLowerCase().replace("-", ""),
     });

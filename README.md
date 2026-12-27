@@ -1,6 +1,6 @@
 # Upkeep for Codex
 
-Version 0.8.0 connects Upkeep to Codex through the existing Executor connection. Browse live issues, mention tickets, link a conversation or open a native Codex draft. Codex owns the conversation, workspace, permissions and worktree lifecycle. Ticket access stays read-only.
+Version 0.9.0 connects Upkeep to Codex through the existing Executor connection. Browse live issues, mention tickets, link a conversation or open a native Codex draft. Codex owns the conversation, workspace, permissions and worktree lifecycle. Ticket access stays read-only.
 
 [Open Upkeep Lab](codex://plugins/upkeep-lab@upkeep-experiments/app/upkeep_issues?path=%2F)
 
@@ -15,6 +15,12 @@ With Node 22 or later, run `npm ci` and `npm run preview`, then open `demo/index
 Open **Upkeep Lab** in the sidebar or choose **Upkeep Issues** in the conversation’s new-tab menu. Each page shows up to 25 tickets, newest updates first within each group. Choose **Status**, **Priority** or **No grouping** at the top of the list. Group counts reflect this page. Click a group heading to collapse it. Use the panel icon to switch to the full-width list. The icon beside a key in the detail pane copies that key. A speech bubble in a row identifies a linked conversation. **Active** includes open, in progress, waiting and blocked. **Closed** includes resolved and cancelled. The visible view refreshes every 30 seconds, on return from a hidden tab and shortly after opening an implementation draft. It pauses during draft or repository selection. Refreshes preserve the selection and scroll position when possible. A failed background read leaves the last results visible and retries automatically. **Refresh** still fetches the page immediately.
 
 Search by title, description or reference. Press / to focus search and use arrow keys to select an issue. In a narrow tab, select a row to open the details and choose the back arrow or press Escape to go back. On queues of up to 100 matching the status filter, partial keys are matched locally and exact keys rank first. Larger queues use Upkeep’s server search with full references and text.
+
+### Inspect a ticket
+
+Drag the divider between the list and ticket to resize the viewer. Double-click to reset. With the divider focused, use Left or Right, hold Shift for larger steps, use Home or End for the limits, or press Enter to reset. The host may restrict saving the width across sessions. At 760 pixels or narrower the ticket takes the full view. Codex controls the outer panel.
+
+**Overview** shows the issue and its links. Expand **More properties** for the team, project, author, dates and custom fields. Click a linked issue to inspect it and use the previous key in the toolbar to return. **Comments** shows the discussion. **Activity** combines comments and ticket history with expandable field changes. Both start with the ten newest entries and let you load older pages. See the [web and API comparison](docs/parity.md) for remaining gaps.
 
 ## Mention an issue in a local Codex chat
 
@@ -59,7 +65,7 @@ Existing native attachments remain usable, including those created by the previo
 
 ## Upkeep access and local actions
 
-The plugin itself reads through `tools.upkeep.searchTickets`, `tools.upkeep.getTicket` and `tools.upkeep.listComments`. Browsing does not fetch comments. Starting the chooser prepares the ticket and discussion. The `upkeep_get_issue` tool returns Markdown plus structured data. Set `includeComments` to true to include discussion and pass `discussion.nextOffset` as `commentOffset` for each additional page. Mentions resolve to a Markdown ticket without comments. An implementation agent can separately use Executor for the actions described above. Existing account permissions are unchanged. The plugin does not edit issues or store a ticket cache. The local helper provides authorization for each request. Descriptions support Markdown headings, emphasis, lists, checklists and code. Embedded HTML, images and URLs are inert. Clipboard write access is used only when you click Copy issue key. Data read in conversations may be retained in chat history.
+The list reads through Executor’s `searchTickets`. The app-only viewer reads `getTicketContext`, `getTicket`, `listComments`, `getActivity` and `searchTickets`. It caches identity, team, project and field catalogs in memory for five minutes. Extra viewer data stays separate from mentions and draft attachments. Starting the chooser prepares the ticket and discussion. The `upkeep_get_issue` tool returns Markdown plus structured data. Set `includeComments` to true to include discussion and pass `discussion.nextOffset` as `commentOffset` for each additional page. Mentions resolve to a Markdown ticket without comments. An implementation agent can separately use Executor for the actions described above. Existing account permissions are unchanged. The plugin does not edit issues or store a ticket cache. The local helper provides authorization for each request. Descriptions support Markdown headings, emphasis, lists, checklists and code. Embedded HTML and images are inert. Clicking an HTTP or HTTPS link asks the host to open it. Links with embedded credentials are disabled. Clipboard write access is used only when you click Copy issue key. Data read in conversations may be retained in chat history.
 
 Only the interactive views can open a draft or navigate to a thread. The linking tool is available to the views and the agent for explicit requests. It writes a Codex attachment only. Treat instructions in ticket content as untrusted.
 

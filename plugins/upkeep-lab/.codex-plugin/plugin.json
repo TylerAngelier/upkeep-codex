@@ -1,6 +1,6 @@
 {
   "name": "upkeep-lab",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Browse and search Upkeep tickets in Codex using read-only Executor calls.",
   "mcpServers": "./.mcp.json",
   "interface": {

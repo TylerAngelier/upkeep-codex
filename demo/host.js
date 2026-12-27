@@ -154,6 +154,69 @@ function run({ name, arguments: args }) {
   switch (name) {
     case "upkeep_browse":
       return browse(args);
+    case "upkeep_ticket_details": {
+      const events = Array.from({ length: 13 }, (_, idx) => ({
+        author: idx % 2 ? "Alex Wu" : "Maya Lane",
+        body:
+          idx === 12
+            ? "Reproduced in the desktop client. See the [test notes](https://example.org/notes)."
+            : idx === 11
+              ? "I checked the **second conversation**. It still has the original text."
+              : "Test run " + (idx + 1) + " recorded.",
+        at: new Date(
+          Date.parse(issue.updatedAt) - (12 - idx) * 3600000,
+        ).toISOString(),
+        editedAt: idx === 12 ? issue.updatedAt : null,
+      }));
+      const comments = issue.key === "APP-142" ? events : [];
+      const feed = [
+        { type: "created", author: "Alex Wu", at: issue.updatedAt },
+        ...comments.map((c) => ({ ...c, type: "commented" })),
+        {
+          type: "updated",
+          at: issue.updatedAt,
+          author: "Maya Lane",
+          diffs: [{ field: "priority", before: "normal", after: "high" }],
+        },
+      ];
+      const linked =
+        issue.key === "APP-142"
+          ? [
+              { type: "blocked_by", issue: tickets[2] },
+              { type: "related", issue: tickets[1] },
+            ]
+          : [];
+      const children = issue.key === "APP-142" ? [tickets[3]] : [];
+      const latest = (items) => ({
+        items: items.slice(-10),
+        offset: Math.max(0, items.length - 10),
+        total: items.length,
+      });
+      if (args.section === "comments" || args.section === "activity") {
+        const values = args.section === "activity" ? feed : comments;
+        return {
+          offset: 0,
+          total: values.length,
+          items: values.slice(0, args.offset),
+        };
+      }
+      return {
+        key: issue.key,
+        assignee: issue.assignee,
+        team: "Applications",
+        project: "Desktop",
+        createdAt: issue.updatedAt,
+        author: "Alex Wu",
+        properties: [
+          { label: "Target", value: "Desktop app" },
+          { label: "Test notes", value: "https://example.org/notes" },
+        ],
+        links: latest(linked),
+        children: latest(children),
+        comments: latest(comments),
+        activity: latest(feed),
+      };
+    }
     case "upkeep_get_issue":
       return { ...issue, discussion: { items: [], nextOffset: null } };
     case "upkeep_get_workflow":
@@ -187,6 +250,7 @@ window.addEventListener("message", ({ source, data: d }) => {
         protocolVersion: d.params.protocolVersion,
         hostInfo: { name: "Demo", version: "1" },
         hostCapabilities: {
+          openLinks: {},
           serverTools: {},
           message: { text: {} },
           experimental: { "openai/message": {} },
@@ -207,6 +271,10 @@ window.addEventListener("message", ({ source, data: d }) => {
       break;
     case "tools/call":
       reply({ content: [], structuredContent: run(d.params) });
+      break;
+    case "ui/open-link":
+      preview("External URL · " + d.params.url);
+      reply({});
       break;
     case "ui/message":
       preview(d.params.content.map((c) => c.text).join("\n\n"));

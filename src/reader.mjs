@@ -86,7 +86,7 @@ const page = z.object({
 export const unavailable =
   "Unable to read Upkeep. Check the Executor connection and retry.";
 
-async function executor(call) {
+export async function executor(call) {
   const endpoint = new URL(process.env.UPKEEP_EXECUTOR_URL);
   const helper = process.env.UPKEEP_HEADERS_HELPER;
   if (
@@ -105,7 +105,7 @@ async function executor(call) {
   const { Authorization } = z
     .object({ Authorization: z.string().min(1) })
     .parse(JSON.parse(stdout));
-  const client = new Client({ name: "upkeep-issues", version: "0.8.0" });
+  const client = new Client({ name: "upkeep-issues", version: "0.9.0" });
   const timeout = AbortSignal.timeout(10000);
   const transport = new StreamableHTTPClientTransport(endpoint, {
     requestInit: { headers: { Authorization } },

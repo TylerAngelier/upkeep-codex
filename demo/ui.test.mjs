@@ -118,3 +118,72 @@ test("hostile descriptions stay inert, long content fits and draft contains its 
     /Custom instructions:[\s\S]*upkeep_link_issue[\s\S]*Check/,
   );
 });
+
+test("resize with drag and keyboard, restore on reload, double-click to reset", async (t) => {
+  const { q, page } = await setup(t, 1180);
+  const divider = q("#divider"),
+    width = async () => Math.round((await q("#aside").boundingBox()).width);
+  const box = await divider.boundingBox(),
+    start = await width();
+  await page.mouse.move(box.x + 5, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 115, box.y + 40, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await width(), start + 120);
+  await divider.press("ArrowRight");
+  assert.equal(await width(), start + 104);
+  await page.reload();
+  await q(".row").first().waitFor();
+  assert.equal(await width(), start + 104);
+  await divider.press("End");
+  assert.equal(await width(), 840);
+  await divider.dblclick();
+  assert.equal(await width(), start);
+  await page.setViewportSize({ width: 400, height: 660 });
+  assert.equal(await divider.isVisible(), false);
+});
+
+test("read discussions, events and fields, follow links and return", async (t) => {
+  const { page, q } = await setup(t, 1130);
+  await q(".related").first().waitFor();
+  assert.equal(await q(".related").count(), 3);
+  await q(".extra summary").click();
+  assert.match(await q(".extra").innerText(), /Desktop app/);
+  const tab = (name) => q(".detail-tabs button").filter({ hasText: name });
+  await tab("Comments").click();
+  assert.equal(await q(".event").count(), 10);
+  await q(".load-more").click();
+  await q(".event").nth(12).waitFor();
+  await q(".external").first().click();
+  await page.locator("dialog").waitFor();
+  assert.match(await page.locator("dialog pre").innerText(), /example.org/);
+  await page.locator("dialog button").click();
+  await tab("Activity").click();
+  await q(".diff summary").click();
+  assert.match(await q(".diff").innerText(), /high/);
+  await tab("Overview").click();
+  await q(".related").first().click();
+  await q("#issueKey").filter({ hasText: "APP-136" }).waitFor();
+  await q(".return-link").click();
+  await q("#issueKey").filter({ hasText: "APP-142" }).waitFor();
+  assert.equal(await q(".row").count(), 15);
+});
+
+test("compact viewer preserves the tab on refresh and restores a filtered list after following a link", async (t) => {
+  const { q } = await setup(t, 360, "light", true);
+  await q("#query").fill("APP-142");
+  await q("#count").filter({ hasText: /^1$/ }).waitFor();
+  await q(".row").first().click();
+  await q(".related").first().waitFor();
+  await q(".detail-tabs button").nth(1).click();
+  await q("#refresh").click();
+  await q(".event").first().waitFor();
+  await q(".detail-tabs button").first().click();
+  await q(".related").first().click();
+  await q("#issueKey").filter({ hasText: "APP-136" }).waitFor();
+  await q(".return-link").click();
+  await q("#issueKey").filter({ hasText: "APP-142" }).waitFor();
+  await q("#back").click();
+  assert.equal(await q("#query").inputValue(), "APP-142");
+  assert.equal(await q(".row").count(), 1);
+});
