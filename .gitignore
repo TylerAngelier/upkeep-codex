@@ -1,0 +1,11 @@
+node_modules/
+plugins/upkeep-lab/lab.json
+plugins/upkeep-lab/.mcp.json
+plugins/upkeep-lab/server.mjs
+plugins/upkeep-lab/issues.html
+.DS_Store
+.scratch/
+plugins/upkeep-lab/workflow.md
+
+.env
+.env.*

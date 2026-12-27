@@ -1,0 +1,19 @@
+{
+  "name": "upkeep-lab",
+  "version": "0.7.0",
+  "description": "Browse and search Upkeep tickets in Codex using read-only Executor calls.",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Upkeep Lab",
+    "shortDescription": "Search live Upkeep issues in a sidebar or thread tab",
+    "longDescription": "Browse Upkeep issues, link a ticket to the current conversation or open a draft in Codex. Codex manages the worktree. Upkeep stays read-only.",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "composerIcon": "./icon.svg",
+    "logo": "./icon.svg"
+  }
+}
