@@ -26,6 +26,15 @@
       </div>
       <h1>Issues</h1>
       <span id="count" aria-live="polite"></span>
+      <button
+        class="command"
+        id="views"
+        aria-label="Saved views and favorites"
+        title="Saved views and favorites"
+        data-icon="bookmark"
+      >
+        <span>Views</span>
+      </button>
       <label class="search">
         <span data-icon="search"></span>
         <input
@@ -66,6 +75,24 @@
           <button data-scope="closed" aria-pressed="false">
             <span data-icon="closed"></span>Closed
           </button>
+          <button
+            id="filters"
+            class="command"
+            data-icon="filter"
+            aria-label="Filters"
+            title="Filters"
+          >
+            <span>Filter</span>
+          </button>
+          <button
+            id="display"
+            class="command"
+            data-icon="display"
+            aria-label="Display"
+            title="Sort and columns"
+          >
+            <span>Display</span>
+          </button>
           <label class="group-control" title="Group this page of issues">
             <span data-icon="group"></span><span id="groupLabel">Status</span
             ><span data-icon="down"></span>
@@ -76,6 +103,7 @@
             </select>
           </label>
         </nav>
+        <div id="chips"></div>
         <div id="rows" aria-label="Issues">
           <div class="empty">Loading issues…</div>
         </div>
@@ -111,6 +139,13 @@
             title="Copy issue key"
             aria-label="Copy issue key"
           ></button>
+          <button
+            id="star"
+            class="icon"
+            data-icon="star"
+            aria-label="Add favorite"
+            disabled
+          ></button>
           <span id="feedback" role="status"></span>
           <button
             id="before"
@@ -137,6 +172,8 @@
         <div id="detail" aria-live="polite"></div>
       </aside>
     </main>
+    <div id="menu" popover="auto" role="dialog"></div>
+    <div id="toast" role="status" hidden></div>
     <!--bundle-->
   </body>
 </html>

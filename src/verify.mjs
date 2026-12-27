@@ -21,6 +21,10 @@ try {
       "upkeep_issues_panel",
       "upkeep_browse",
       "upkeep_ticket_details",
+      "upkeep_catalogs",
+      "upkeep_preferences",
+      "upkeep_save_preferences",
+      "upkeep_investigations",
       "upkeep_list_issues",
       "upkeep_get_issue",
       "upkeep_get_workflow",
@@ -36,6 +40,7 @@ try {
         (t) =>
           ![
             mention,
+            "upkeep_save_preferences",
             "upkeep_link_issue",
             "upkeep_draft",
             "upkeep_open",
@@ -76,6 +81,10 @@ try {
     "upkeep_draft",
     "upkeep_open",
     "upkeep_ticket_details",
+    "upkeep_catalogs",
+    "upkeep_preferences",
+    "upkeep_save_preferences",
+    "upkeep_investigations",
   ]) {
     assert.deepEqual(tools.find((t) => t.name === name)._meta.ui.visibility, [
       "app",
@@ -93,6 +102,17 @@ try {
     arguments: { key: "TEST-1" },
   });
   assert.equal(noThread.isError, true);
+  const catalogs = await call("upkeep_catalogs");
+  assert.deepEqual(catalogs.missing, []);
+  assert.ok(Array.isArray((await call("upkeep_preferences")).views));
+  const sorted = await call("upkeep_browse", {
+    where: { priorities: ["high", "critical"] },
+    sort: { field: "title", direction: "asc" },
+  });
+  assert.ok(
+    sorted.issues.every((i) => ["high", "critical"].includes(i.priority)),
+  );
+  console.log("Catalogs, preferences and sorted priority filter verified");
   const active = await call("upkeep_browse", { scope: "active" });
   assert.ok(
     active.issues.every((t) => !["resolved", "cancelled"].includes(t.status)),
@@ -104,6 +124,10 @@ try {
     assert.ok(!("description" in list.issues[0]));
     const item = await call("upkeep_get_issue", { key });
     assert.equal(item.key, key);
+    if (process.env.VERIFY_INVESTIGATIONS === "1")
+      assert.ok(
+        Array.isArray((await call("upkeep_investigations", { key })).items),
+      );
     const details = await call("upkeep_ticket_details", { key });
     assert.equal(details.key, key);
     for (const name of ["comments", "activity", "links", "children"])

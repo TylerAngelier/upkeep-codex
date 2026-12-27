@@ -1,5 +1,10 @@
 import {
   createElement,
+  Star,
+  Bookmark,
+  SlidersHorizontal,
+  ListFilter,
+  Trash2,
   ArrowLeft,
   Ban,
   CalendarDays,
@@ -30,6 +35,11 @@ import {
 import { marked } from "marked";
 
 const symbols = {
+  star: Star,
+  bookmark: Bookmark,
+  display: SlidersHorizontal,
+  filter: ListFilter,
+  trash: Trash2,
   right: ChevronRight,
   up: ChevronUp,
   down: ChevronDown,
@@ -116,29 +126,45 @@ const short = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
 });
-export function issueRow(i) {
+export function issueRow(i, columns, starred) {
   const row = el("button", "row");
   row.dataset.key = i.key;
   row.title = i.key + " · " + i.title;
   row.append(
-    priority(i.priority),
+    ...(columns.includes("priority") ? [priority(i.priority)] : []),
     el("span", "key", i.key),
-    status(i.status),
+    ...(columns.includes("status") ? [status(i.status)] : []),
     el("span", "name", i.title),
   );
-  if (["linked", "current", "archived"].includes(i.link?.stage)) {
+  if (starred) {
+    const mark = icon("star", 13);
+    mark.classList.add("favorite");
+    row.append(mark);
+  }
+  for (const key of ["team", "project", "type", "target"]) {
+    if (!columns.includes(key)) continue;
+    const value = i[key] || "—";
+    const cell = el("span", "column " + key, value);
+    cell.title = label(key) + " · " + value;
+    row.append(cell);
+  }
+  if (
+    columns.includes("thread") &&
+    ["linked", "current", "archived"].includes(i.link?.stage)
+  ) {
     const link = titled(
       el("span", "linked"),
       i.link.stage === "archived" ? "Archived thread" : "Linked thread",
     );
     link.append(icon("chat", 14));
     row.append(link);
-  }
+  } else if (columns.includes("thread")) row.append(el("span", "thread-space"));
   const updated = new Date(i.updatedAt),
     time = el("time", "date", short.format(updated));
   time.dateTime = i.updatedAt;
   time.title = updated.toLocaleString();
-  row.append(time, person(i.assignee));
+  if (columns.includes("updated")) row.append(time);
+  if (columns.includes("assignee")) row.append(person(i.assignee));
   return row;
 }
 

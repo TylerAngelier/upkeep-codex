@@ -1,3 +1,4 @@
+import { toolbar } from "./toolbar.mjs";
 import { inspector } from "./inspector.mjs";
 import { splitPane } from "./split.mjs";
 import { App } from "@modelcontextprotocol/ext-apps";
@@ -6,7 +7,6 @@ import {
   icon,
   el,
   label,
-  issueRow,
   status,
   priority,
   person,
@@ -14,7 +14,7 @@ import {
 } from "./view.mjs";
 import { groups } from "./grouping.mjs";
 const app = new App(
-  { name: "upkeep-lab", version: "0.9.0" },
+  { name: "upkeep-lab", version: "0.10.0" },
   {},
   { autoResize: false },
 );
@@ -36,6 +36,29 @@ let scope = "all",
   initialized = false;
 let viewer;
 const trail = [];
+function setView(view) {
+  scope = view.scope ?? "all";
+  $("query").value = view.query ?? "";
+  if (view.group) {
+    $("group").value = view.group;
+    $("groupLabel").textContent = $("group").selectedOptions[0].textContent;
+  }
+  for (const b of scopes)
+    b.setAttribute("aria-pressed", String(b.dataset.scope === scope));
+}
+const bar = toolbar(app, {
+  visit,
+  read: () => ({ query: $("query").value, scope, group: $("group").value }),
+  apply: (view) => {
+    setView(view);
+    $("main").classList.remove("reading");
+    load();
+  },
+  reload: () => load(0, 140),
+  redraw: () => {
+    if (initialized || rows.length) drawRows();
+  },
+});
 const returnButton = el("button", "return-link");
 $("issueKey").before(returnButton);
 function updateTrail() {
@@ -70,6 +93,7 @@ function detail(i) {
   $("feedback").textContent = "";
   $("issueKey").textContent = i?.key ?? "";
   $("copy").disabled = !i;
+  bar.select(i?.key);
   $("close").disabled = false;
   if (!i) {
     launch(null, null);
@@ -236,7 +260,7 @@ function drawRows() {
     }
     if (collapsed.has(name)) continue;
     for (const i of items) {
-      const row = issueRow(i);
+      const row = bar.row(i);
       row.onclick = () => select(i, true);
       content.append(row);
       visible.push(i);
@@ -379,7 +403,14 @@ function load(start = 0, wait = 0, background = false, destination) {
     try {
       const r = await app.callServerTool({
         name: "upkeep_browse",
-        arguments: { scope: filter, query, offset: start },
+        arguments: {
+          scope: filter,
+          query,
+          offset: start,
+          ...(destination
+            ? { where: destination.where, sort: destination.sort }
+            : bar.query()),
+        },
       });
       if (id !== generation) return;
       if (r.isError || !r.structuredContent?.issues) throw Error();
@@ -391,20 +422,23 @@ function load(start = 0, wait = 0, background = false, destination) {
         if (!page.issues.some((item) => item.key === destination.key))
           throw Error();
         if (destination.back) trail.pop();
-        else
-          trail.push({ key: selected, scope, query: $("query").value, offset });
+        else if (selected)
+          trail.push({
+            key: selected,
+            ...structuredClone(bar.current()),
+            offset,
+          });
         updateTrail();
-        scope = filter;
-        $("query").value = query;
-        for (const button of scopes)
-          button.setAttribute(
-            "aria-pressed",
-            String(button.dataset.scope === scope),
-          );
+        bar.restore(destination);
+        setView(destination);
         selected = destination.key;
       }
       const existing = viewer;
       render(page, background);
+      if (destination) {
+        showPanel(true);
+        if (compact.matches) $("main").classList.add("reading");
+      }
       if (background && viewer === existing) viewer?.refresh();
     } catch {
       if (id !== generation) return;
@@ -441,7 +475,8 @@ $("next").onclick = () => load(offset + 25);
 $("prev").onclick = () => load(Math.max(0, offset - 25));
 document.onkeydown = (e) => {
   if (
-    e.target.closest(".launch,select") ||
+    e.target.closest(".launch,select,#menu") ||
+    $("menu").matches(":popover-open") ||
     e.ctrlKey ||
     e.metaKey ||
     e.altKey ||
@@ -481,9 +516,10 @@ app.ontoolresult = (r) => {
 };
 app
   .connect()
-  .then(() =>
+  .then(() => {
+    bar.start();
     setTimeout(() => {
       if (!initialized && !generation) load();
-    }, 1300),
-  )
+    }, 1300);
+  })
   .catch(failure);

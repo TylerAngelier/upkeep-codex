@@ -65,7 +65,7 @@ export async function withServer(fn) {
   });
   try {
     await request("initialize", {
-      clientInfo: { name: "upkeep_issues", version: "0.9.0" },
+      clientInfo: { name: "upkeep_issues", version: "0.10.0" },
       capabilities: { experimentalApi: true },
     });
     send({ method: "initialized" });

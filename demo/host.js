@@ -135,8 +135,50 @@ function preview(text) {
   dialog.querySelector("pre").textContent = text;
   if (!dialog.open) dialog.showModal();
 }
-function browse({ scope = "all", query = "" } = {}) {
+const teamId = "00000000-0000-4000-8000-000000000001";
+const projectId = "00000000-0000-4000-8000-000000000002";
+const mainId = "00000000-0000-4000-8000-000000000003";
+const actor = (id) => ({ type: "user", id });
+for (const [index, t] of tickets.entries())
+  Object.assign(t, {
+    teamId,
+    teamKey: "APP",
+    projectId: index % 4 === 1 ? null : projectId,
+    assigneeType: "user",
+    target: index % 3 === 1 ? "Web" : "Desktop",
+    createdAt: t.updatedAt,
+    scheduledAt: index % 3 === 0 ? t.updatedAt : null,
+    resolvedAt: t.status === "resolved" ? t.updatedAt : null,
+    parentId: index === 3 ? mainId : null,
+  });
+const prefs = JSON.parse(localStorage.getItem("demo-prefs") || "null") ?? {
+  favorites: [],
+  views: [],
+};
+function browse({
+  scope = "all",
+  query = "",
+  where = {},
+  sort = { field: "updatedAt", direction: "desc" },
+} = {}) {
   const issues = tickets.filter((i) => {
+    for (const [k, field] of [
+      ["priorities", "priority"],
+      ["statuses", "status"],
+      ["typeKeys", "type"],
+      ["teamIds", "teamId"],
+    ])
+      if (where[k] && !where[k].includes(i[field])) return false;
+    if ("projectId" in where && where.projectId !== i.projectId) return false;
+    if ("parentId" in where && where.parentId !== i.parentId) return false;
+    if ("assignedTo" in where && (where.assignedTo?.id ?? null) !== i.assignee)
+      return false;
+    if (where.createdBy && where.createdBy.id !== "Alex Wu") return false;
+    if (where.fields?.target && where.fields.target !== i.target) return false;
+    for (const k of ["createdAt", "updatedAt", "scheduledAt", "resolvedAt"]) {
+      const r = where[k];
+      if (r && (!i[k] || i[k] < r.from || i[k] > r.to)) return false;
+    }
     const closed = ["resolved", "cancelled"].includes(i.status);
     return (
       (scope === "all" || closed === (scope === "closed")) &&
@@ -147,11 +189,82 @@ function browse({ scope = "all", query = "" } = {}) {
         .includes(query.toLowerCase().replaceAll("-", ""))
     );
   });
+  const value = (t) =>
+    sort.field === "number"
+      ? Number(t.key.split("-")[1])
+      : sort.field === "priority"
+        ? ["low", "normal", "high", "critical"].indexOf(t.priority)
+        : (t[sort.field] ?? "");
+  issues.sort(
+    (a, b) =>
+      (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) *
+      (sort.direction === "desc" ? -1 : 1),
+  );
   return { issues, total: issues.length, offset: 0, limit: 25 };
 }
 function run({ name, arguments: args }) {
   const issue = tickets.find((i) => i.key === args.key);
   switch (name) {
+    case "upkeep_preferences":
+      return prefs;
+    case "upkeep_save_preferences": {
+      const op = args.change;
+      if (op.action === "columns") prefs.columns = op.columns;
+      if (op.action === "star") {
+        prefs.favorites = prefs.favorites.filter((k) => k !== op.key);
+        if (op.enabled) prefs.favorites.unshift(op.key);
+      }
+      if (op.action === "save" || op.action === "remove") {
+        prefs.views = prefs.views.filter(
+          (v) => v.name !== (op.name ?? op.view?.name),
+        );
+        if (op.view) prefs.views.unshift(op.view);
+      }
+      localStorage.setItem("demo-prefs", JSON.stringify(prefs));
+      return prefs;
+    }
+    case "upkeep_catalogs":
+      return {
+        listTeams: [{ id: teamId, name: "Applications" }],
+        listProjects: [{ id: projectId, name: "Desktop" }],
+        listIdentities: [
+          ...new Set(tickets.map((t) => t.assignee).filter(Boolean)),
+        ].map((id) => ({ actor: actor(id), displayName: id })),
+        listTicketTypes: [...new Set(tickets.map((t) => t.type))].map(
+          (key) => ({ key, name: key }),
+        ),
+        listFields: [{ key: "target", name: "Target", kind: { type: "text" } }],
+        missing: [],
+      };
+    case "upkeep_investigations":
+      return {
+        items:
+          issue.key === "APP-142"
+            ? [
+                {
+                  at: issue.updatedAt,
+                  state: "completed",
+                  attempts: 1,
+                  target: "Desktop",
+                  held: false,
+                  report: {
+                    outcome: "review",
+                    impact: "Unsent replies disappear on restart.",
+                    cause: "Drafts are only stored in memory.",
+                    evidence: "A second conversation kept its saved text.",
+                    action: "Reproduced with two conversations.",
+                    verification: "Confirmed after restarting twice.",
+                    next: "Verify restored drafts stay isolated.",
+                  },
+                  inspection: {
+                    at: issue.updatedAt,
+                    userId: "Maya Lane",
+                    evidence: "Reviewed the restart test.",
+                  },
+                },
+              ]
+            : [],
+      };
     case "upkeep_browse":
       return browse(args);
     case "upkeep_ticket_details": {

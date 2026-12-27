@@ -1,3 +1,4 @@
+import { constraints, order } from "./queue.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { isAbsolute } from "node:path";
@@ -15,49 +16,69 @@ export const filters = z.strictObject({
   offset: z.int().min(0).default(0),
   limit: z.int().min(1).max(50).default(25),
 });
+export const browseFilters = filters.extend({
+  where: constraints.optional(),
+  sort: order.optional(),
+});
 const active = ["open", "in_progress", "waiting", "blocked"];
 const closed = ["resolved", "cancelled"];
-const ticket = z
-  .object({
-    reference,
-    title: z.string(),
-    description: z.string(),
-    typeKey: z.string(),
-    priority: z.enum(["low", "normal", "high", "critical"]),
-    state: z.object({
-      status: z.enum([...active, ...closed]),
-      reason: z.string().optional(),
-      summary: z.string().optional(),
-      verification: z
-        .object({ passed: z.literal(true), evidence: z.string() })
-        .optional(),
-      unblock: z.string().optional(),
-    }),
-    assignedTo: z.object({ type: z.string(), id: z.string() }).nullable(),
-    updatedAt: z.iso.datetime({ offset: true }),
+const rawTicket = z.object({
+  reference,
+  title: z.string(),
+  description: z.string(),
+  typeKey: z.string(),
+  priority: z.enum(["low", "normal", "high", "critical"]),
+  state: z.object({
+    status: z.enum([...active, ...closed]),
+    reason: z.string().optional(),
+    summary: z.string().optional(),
+    verification: z
+      .object({ passed: z.literal(true), evidence: z.string() })
+      .optional(),
+    unblock: z.string().optional(),
+  }),
+  assignedTo: z.object({ type: z.string(), id: z.string() }).nullable(),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
+const ticket = rawTicket.transform(
+  ({
+    reference: key,
+    title,
+    description,
+    typeKey,
+    priority,
+    state,
+    assignedTo,
+    updatedAt,
+  }) => ({
+    key,
+    title,
+    description,
+    type: typeKey,
+    priority,
+    ...state,
+    assignee: assignedTo?.id ?? null,
+    updatedAt,
+    uri: "upkeep://issues/" + key,
+  }),
+);
+// Only app rows carry display metadata, never arbitrary custom fields.
+const rowTicket = rawTicket
+  .extend({
+    teamId: z.uuid().optional(),
+    teamKey: z.string().optional(),
+    projectId: z.uuid().nullable().optional(),
+    fields: z.object({ target: z.unknown().optional() }).optional(),
   })
-  .transform(
-    ({
-      reference: key,
-      title,
-      description,
-      typeKey,
-      priority,
-      state,
-      assignedTo,
-      updatedAt,
-    }) => ({
-      key,
-      title,
-      description,
-      type: typeKey,
-      priority,
-      ...state,
-      assignee: assignedTo?.id ?? null,
-      updatedAt,
-      uri: "upkeep://issues/" + key,
-    }),
-  );
+  .transform((raw) => ({
+    ...ticket.parse(raw),
+    teamId: raw.teamId,
+    teamKey: raw.teamKey,
+    projectId: raw.projectId,
+    assigneeType: raw.assignedTo?.type,
+    target:
+      typeof raw.fields?.target === "string" ? raw.fields.target : undefined,
+  }));
 const comments = z.object({
   items: z.array(
     z
@@ -105,7 +126,7 @@ export async function executor(call) {
   const { Authorization } = z
     .object({ Authorization: z.string().min(1) })
     .parse(JSON.parse(stdout));
-  const client = new Client({ name: "upkeep-issues", version: "0.9.0" });
+  const client = new Client({ name: "upkeep-issues", version: "0.10.0" });
   const timeout = AbortSignal.timeout(10000);
   const transport = new StreamableHTTPClientTransport(endpoint, {
     requestInit: { headers: { Authorization } },
@@ -150,8 +171,11 @@ export function createReader(send = executor) {
     }
   }
   return {
-    async list(params = {}) {
-      const { query, scope, limit, offset } = filters.parse(params);
+    async list(params = {}, viewer = false) {
+      const { query, scope, limit, offset, where, sort } = (
+        viewer ? browseFilters : filters
+      ).parse(params);
+      const schema = viewer ? page.extend({ items: z.array(rowTicket) }) : page;
       const search = query?.replace(
         /^([a-z][a-z0-9]{1,9}?)[ -]?([1-9]\d*)$/i,
         (_, team, n) => team.toUpperCase() + "-" + n,
@@ -159,11 +183,18 @@ export function createReader(send = executor) {
       const input = {
         limit,
         offset,
-        sort: { field: "updatedAt", direction: "desc" },
+        ...where,
+        sort: sort ?? { field: "updatedAt", direction: "desc" },
       };
 
-      if (scope !== "all")
-        input.statuses = scope === "active" ? active : closed;
+      if (scope !== "all") {
+        const allowed = scope === "active" ? active : closed;
+        input.statuses =
+          where?.statuses?.filter((status) => allowed.includes(status)) ??
+          allowed;
+        if (!input.statuses.length)
+          return { issues: [], total: 0, offset, limit };
+      }
       // Upkeep's server matches full keys only. For a small queue, include
       // prefix matches while typing, without walking an unbounded backlog.
       if (query && /^[a-z][a-z0-9]{0,9}[- ]?\d*$/i.test(query)) {
@@ -172,7 +203,7 @@ export function createReader(send = executor) {
             path: "tools.upkeep.searchTickets",
             input: { ...input, limit: 100, offset: 0 },
           },
-          page,
+          schema,
         );
         if (batch.total === batch.items.length) {
           const prefix = search.toUpperCase(),
@@ -197,7 +228,7 @@ export function createReader(send = executor) {
       if (search) input.search = search;
       const { items: issues, total } = await read(
         { path: "tools.upkeep.searchTickets", input },
-        page,
+        schema,
       );
       return { issues, total, offset, limit };
     },

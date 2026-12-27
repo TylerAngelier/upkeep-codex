@@ -73,7 +73,7 @@ async function exclusive(key, fn) {
 export function links(reader, serve = withServer) {
   return {
     async browse(params, ctx) {
-      const page = await reader.list(params);
+      const page = await reader.list(params, true);
       if (!page.issues.length) return page;
       const threadId = caller(ctx);
       const blocked = { stage: "unavailable" };

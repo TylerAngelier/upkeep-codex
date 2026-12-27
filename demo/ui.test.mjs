@@ -187,3 +187,92 @@ test("compact viewer preserves the tab on refresh and restores a filtered list a
   assert.equal(await q("#query").inputValue(), "APP-142");
   assert.equal(await q(".row").count(), 1);
 });
+
+test("filter across groups, sort, select columns and recover the view and favorites on reload", async (t) => {
+  const { q, page, button } = await setup(t, 1180);
+  const settle = () => q("#rows:not([aria-busy])").waitFor();
+  const choose = async (text) =>
+    q("#menu label").filter({ hasText: text }).click();
+  await q("#star:enabled").click();
+  await q('#star[aria-pressed="true"]').waitFor();
+  await q("#filters").click();
+  await q("#menu summary").filter({ hasText: "Priority" }).click();
+  await choose("High");
+  await settle();
+  assert.equal(await q(".row").count(), 4);
+  await q("#menu summary").filter({ hasText: "Project" }).click();
+  await choose("Desktop");
+  await settle();
+  assert.ok((await q(".row").count()) > 0);
+  await page.keyboard.press("Escape");
+  await q("#group").selectOption("none");
+  await q("#display").click();
+  await q('#menu select[aria-label="Sort by"]').selectOption("number");
+  await q('#menu select[aria-label="Direction"]').selectOption("asc");
+  await choose("Type");
+  await settle();
+  await q(".row .column.type").first().waitFor();
+  const keys = await q(".row").evaluateAll((nodes) =>
+    nodes.map((n) => n.dataset.key),
+  );
+  assert.deepEqual(keys, [...keys].sort());
+  await page.keyboard.press("Escape");
+  await q("#views").click();
+  await q("#menu input").fill("Focus");
+  await button("Save").click();
+  await button("Focus").waitFor();
+  await page.reload();
+  await q(".row .column.type").first().waitFor();
+  await q("#views").click();
+  await button("Focus").click();
+  await settle();
+  assert.deepEqual(
+    await q(".row").evaluateAll((nodes) => nodes.map((n) => n.dataset.key)),
+    keys,
+  );
+  assert.equal(await q("#group").inputValue(), "none");
+  await q("#views").click();
+  await q(".saved button").filter({ hasText: "APP-142" }).click();
+  await settle();
+  assert.equal(await q("#query").inputValue(), "APP-142");
+  await q(".return-link").click();
+  await settle();
+  assert.equal(await q("#chips .chip").count(), 3);
+  await button("Clear filters").click();
+  await settle();
+  assert.equal(await q(".row").count(), 15);
+});
+test("investigation evidence stays plain text, stale reports and failures are distinct from empty history", async (t) => {
+  const { page, q } = await setup(t, 350, "light", true);
+  await page.evaluate(() => {
+    const orig = run;
+    window.run = (arg) => {
+      const v = orig(arg);
+      if (arg.name === "upkeep_investigations" && v.items.length)
+        v.items[0].report.evidence = "<img src='https://example.invalid/bad'>";
+      return v;
+    };
+  });
+  await q(".row").first().click();
+  await q(".detail-tabs button").last().click();
+  await q(".report").waitFor();
+  assert.match(
+    await q(".report").innerText(),
+    /Needs review[\s\S]*<img[\s\S]*Reviewed the restart test/,
+  );
+  assert.equal(await q(".report img").count(), 0);
+  await q("#after").click();
+  await q(".detail-tabs button").last().click();
+  await q(".reports .nothing").waitFor();
+  await page.evaluate(() => {
+    const orig = run;
+    window.run = (arg) =>
+      arg.name === "upkeep_investigations" ? undefined : orig(arg);
+  });
+  await q("#before").click();
+  await q(".detail-tabs button").last().click();
+  await q(".reports .load-more").waitFor();
+  assert.match(await q(".reports").innerText(), /Reports unavailable/);
+  await q(".detail-tabs button").first().click();
+  await q(".related").first().waitFor();
+});

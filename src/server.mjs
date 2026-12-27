@@ -1,3 +1,5 @@
+import { catalogs, investigations } from "./queue.mjs";
+import { preferences, change } from "./preferences.mjs";
 import { createDetails, detailInput } from "./details.mjs";
 import { loadWorkflow } from "./workflow.mjs";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
@@ -7,6 +9,7 @@ import { z } from "zod/v4";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  browseFilters,
   createReader,
   executor,
   filters,
@@ -49,7 +52,7 @@ serveStdio(async () => {
   const server = new McpServer({
     name: "upkeep-lab",
     title: "Upkeep Lab",
-    version: "0.9.0",
+    version: "0.10.0",
     icons,
   });
   createMentions(server).setHandler(
@@ -91,7 +94,7 @@ serveStdio(async () => {
     ["global", "upkeep_issues", "Upkeep Lab"],
     ["thread", "upkeep_issues_panel", "Upkeep Issues"],
   ]) {
-    const uri = `ui://upkeep-lab/${surface}-v9`;
+    const uri = `ui://upkeep-lab/${surface}-v10`;
     server.registerResource(name, uri, { title, mimeType }, async () => ({
       contents: [
         {
@@ -126,11 +129,54 @@ serveStdio(async () => {
       },
     );
   }
+  const settings = preferences();
+  for (const [name, title, inputSchema, handler] of [
+    [
+      "upkeep_catalogs",
+      "Read Upkeep filter choices",
+      z.strictObject({}),
+      () => catalogs(executor),
+    ],
+    [
+      "upkeep_investigations",
+      "Read investigation reports",
+      z.strictObject({ key: reference }),
+      ({ key }) => investigations(executor, key),
+    ],
+    [
+      "upkeep_preferences",
+      "Read local Codex issue views",
+      z.strictObject({}),
+      settings.read,
+    ],
+    [
+      "upkeep_save_preferences",
+      "Change local Codex issue views",
+      z.strictObject({ change }),
+      ({ change }) => settings.update(change),
+    ],
+  ]) {
+    const local = name.endsWith("_preferences");
+    server.registerTool(
+      name,
+      {
+        title,
+        inputSchema,
+        annotations: {
+          ...annotations,
+          readOnlyHint: name !== "upkeep_save_preferences",
+          openWorldHint: !local,
+        },
+        _meta: { ui: { visibility: ["app"] } },
+      },
+      safe(handler),
+    );
+  }
   server.registerTool(
     "upkeep_browse",
     {
       title: "Browse Upkeep issues",
-      inputSchema: filters,
+      inputSchema: browseFilters,
       annotations,
       _meta: { ui: { visibility: ["app"] } },
     },

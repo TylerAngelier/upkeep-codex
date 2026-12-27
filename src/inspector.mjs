@@ -90,6 +90,110 @@ function properties(data) {
   return group;
 }
 
+function reportPanel(app, key) {
+  const node = el("div", "reports");
+  let loading = false,
+    previous;
+  const hint = el("p", "notice");
+  const results = el("div");
+  node.append(hint, results);
+  const outcomes = {
+    verified: "Repair verified",
+    observed: "Investigated",
+    failed: "Check failed",
+    review: "Needs review",
+    uncertain: "Inspect before retrying",
+    cancelled: "Stopped",
+  };
+  async function refresh() {
+    if (loading || !node.isConnected || document.hidden) return;
+    loading = true;
+    if (!previous) hint.textContent = "Loading investigations…";
+    try {
+      const r = await app.callServerTool({
+        name: "upkeep_investigations",
+        arguments: { key },
+      });
+      if (r.isError || !r.structuredContent) throw Error();
+      hint.replaceChildren();
+      const { items } = r.structuredContent;
+      if (JSON.stringify(items) === previous) return;
+      results.replaceChildren();
+      if (!items.length)
+        results.append(
+          el("p", "nothing", "No investigations for this ticket."),
+        );
+      for (const i of items) {
+        const item = el("details", "report");
+        item.open = !results.childElementCount;
+        const summary = el(
+          "summary",
+          "",
+          i.report ? outcomes[i.report.outcome] : label(i.state),
+        );
+        if (i.held) summary.append(el("strong", "", "On hold"));
+        item.append(
+          summary,
+          el(
+            "p",
+            "stamp",
+            [
+              label(i.state),
+              date(i.at),
+              i.target,
+              i.attempts + " attempt" + (i.attempts === 1 ? "" : "s"),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+        );
+        if (i.report)
+          for (const field of [
+            "impact",
+            "cause",
+            "evidence",
+            "action",
+            "verification",
+            "next",
+          ]) {
+            item.append(
+              el("b", "", field === "next" ? "Next steps" : label(field)),
+              el("p", "", i.report[field]),
+            );
+          }
+        if (i.inspection)
+          item.append(
+            el("b", "", "Inspection"),
+            el(
+              "p",
+              "stamp",
+              i.inspection.userId + " · " + date(i.inspection.at),
+            ),
+            el("p", "", i.inspection.evidence),
+          );
+        results.append(item);
+      }
+      if (items.length === 50)
+        results.append(
+          el("p", "hint", "Showing the latest 50 investigations."),
+        );
+      previous = JSON.stringify(items);
+    } catch {
+      const retry = el("button", "load-more", "Retry");
+      retry.onclick = refresh;
+      hint.replaceChildren(
+        previous
+          ? "Couldn’t refresh reports. Showing earlier results."
+          : "Reports unavailable. Check that Executor supports listInvestigations.",
+        retry,
+      );
+    } finally {
+      loading = false;
+    }
+  }
+  return { node, refresh };
+}
+
 export function inspector(
   app,
   issue,
@@ -110,7 +214,8 @@ export function inspector(
   const fields = overview.querySelector(".fields");
   fields.after(extra, links);
   target.append(header, notice, content);
-  const tabs = ["overview", "comments", "activity"];
+  const reports = reportPanel(app, issue.key);
+  const tabs = ["overview", "comments", "activity", "investigations"];
   const panels = tabs.map((key) => {
     const button = el("button", "", label(key));
     button.onclick = () => {
@@ -128,6 +233,13 @@ export function inspector(
       button.replaceChildren(label(key));
       if (data?.[key]?.total != null)
         button.append(el("span", "quantity", data[key].total));
+    }
+    if (tab === "investigations") {
+      if (!content.contains(reports.node)) {
+        content.replaceChildren(reports.node);
+        reports.refresh();
+      }
+      return;
     }
     if (tab === "overview") {
       content.replaceChildren(overview);
@@ -221,6 +333,7 @@ export function inspector(
     )
       return;
     clearTimeout(timer);
+    if (tab === "investigations") reports.refresh();
     loading = true;
     if (!data) notice.textContent = "Loading ticket details…";
     try {
