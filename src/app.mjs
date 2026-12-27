@@ -1,91 +1,241 @@
 import { App } from "@modelcontextprotocol/ext-apps";
+import { controls } from "./controls.mjs";
+import {
+  icon,
+  el,
+  label,
+  issueRow,
+  status,
+  priority,
+  person,
+  markdown,
+} from "./view.mjs";
+import { groups } from "./grouping.mjs";
 const app = new App(
-  { name: "upkeep-lab", version: "0.7.0" },
+  { name: "upkeep-lab", version: "0.8.0" },
   {},
   { autoResize: false },
 );
-import { controls } from "./controls.mjs";
 const launch = controls(app, el, () => schedule(5000));
 const $ = (id) => document.getElementById(id);
+for (const node of document.querySelectorAll("[data-icon]"))
+  node.prepend(icon(node.dataset.icon));
 const scopes = [...document.querySelectorAll("[data-scope]")];
 const compact = matchMedia("(max-width:760px)");
+const collapsed = new Set();
 let scope = "all",
   selected = "",
   offset = 0,
   rows = [],
+  visible = [],
   generation = 0,
   timer,
   initialized = false;
-const label = (s) =>
-  s.charAt(0).toUpperCase() + s.slice(1).replaceAll("_", " ");
-function el(tag, cls, text) {
-  const node = document.createElement(tag);
-  node.className = cls;
-  if (text != null) node.textContent = text;
-  return node;
-}
-function status(i) {
-  return el("span", "status " + i.status, label(i.status));
-}
 function detail(i) {
   const target = $("detail");
   target.replaceChildren();
+  $("feedback").textContent = "";
+  $("issueKey").textContent = i?.key ?? "";
+  $("copy").disabled = !i;
+  $("close").disabled = false;
   if (!i) {
     launch(null, null);
+    target.append(
+      el(
+        "div",
+        "empty",
+        rows.length ? "Expand a group to select an issue" : "No issue selected",
+      ),
+    );
     return;
   }
-  const top = el("div", "line");
-  top.append(el("span", "key", i.key), status(i));
-  target.append(top, el("h2", "", i.title));
   const session = el("div", "launch");
-  target.append(session);
+  target.append(el("h2", "", i.title), session);
   launch(session, i);
-  for (const [name, value] of [
-    ["Priority", label(i.priority)],
-    ["Type", label(i.type)],
-    ["Assignee", i.assignee || "Unassigned"],
+  const fields = el("div", "fields");
+  for (const [name, symbol, value] of [
+    ["Status", status(i.status), label(i.status)],
+    ["Priority", priority(i.priority), label(i.priority)],
+    ["Assignee", person(i.assignee), i.assignee || "Unassigned"],
+    ["Type", icon("type"), label(i.type)],
     [
       "Updated",
+      icon("date"),
       new Date(i.updatedAt).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
       }),
     ],
   ]) {
-    const field = el("div", "line field");
-    field.append(el("span", "muted", name), el("span", "", value));
-    target.append(field);
+    const field = el("div", "field"),
+      val = el("div", "value");
+    val.append(symbol, el("span", "", value));
+    field.append(el("span", "", name), val);
+    fields.append(field);
   }
+  target.append(fields);
   for (const [name, value] of [
     ["Description", i.description || "No description."],
     ["Reason", i.reason],
     ["Unblock", i.unblock],
     ["Resolution", i.summary],
-  ]) {
-    if (value) target.append(el("h3", "", name), el("p", "", value));
-  }
+    ["Verification", i.verification?.evidence],
+  ])
+    if (value) target.append(el("h3", "", name), markdown(value));
   $("aside").scrollTop = 0;
+}
+function highlight() {
+  for (const row of $("rows").querySelectorAll(".row"))
+    row.setAttribute("aria-pressed", String(row.dataset.key === selected));
+  const index = visible.findIndex((i) => i.key === selected);
+  $("before").disabled = index <= 0;
+  $("after").disabled = index >= visible.length - 1 || index < 0;
+}
+function showPanel(show) {
+  $("main").classList.toggle("list-only", !show);
+  $("panel").setAttribute("aria-pressed", String(show));
+  if (
+    !show &&
+    document.querySelector(".launch[data-choosing]:not([data-busy])")
+  )
+    detail(rows.find((i) => i.key === selected));
 }
 function select(i, open = false) {
   selected = i?.key ?? "";
-  for (const row of $("rows").children)
-    if (row.dataset.key)
-      row.setAttribute("aria-pressed", String(row.dataset.key === selected));
+  highlight();
   detail(i);
-  if (open && compact.matches && i) {
-    $("main").classList.add("reading");
-    $("back").focus();
+  if (open && i) {
+    showPanel(true);
+    if (compact.matches) {
+      $("main").classList.add("reading");
+      $("back").focus();
+    }
   }
   if (!i) $("main").classList.remove("reading");
 }
 function back() {
   $("main").classList.remove("reading");
   if (document.querySelector(".launch[data-choosing]:not([data-busy])"))
-    detail(rows.find((row) => row.key === selected));
-  $("rows").querySelector('[aria-pressed="true"]')?.focus();
+    detail(rows.find((i) => i.key === selected));
+  $("rows").querySelector('.row[aria-pressed="true"]')?.focus();
 }
 $("back").onclick = back;
-compact.onchange = () => $("main").classList.remove("reading");
+$("panel").onclick = () => showPanel($("main").classList.contains("list-only"));
+$("close").onclick = () => {
+  showPanel(false);
+  $("panel").focus();
+};
+compact.onchange = () => {
+  $("main").classList.remove("reading");
+  showPanel(true);
+};
+let feedbackTimer;
+$("copy").onclick = async () => {
+  const key = selected;
+  try {
+    await navigator.clipboard.writeText(key);
+    if (selected === key) $("feedback").textContent = "Copied";
+  } catch {
+    if (selected === key) {
+      const range = document.createRange();
+      range.selectNodeContents($("issueKey"));
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      $("feedback").textContent = "Select & copy";
+    }
+  }
+  clearTimeout(feedbackTimer);
+  feedbackTimer = setTimeout(() => ($("feedback").textContent = ""), 1600);
+};
+function move(by, focus = false) {
+  const index = visible.findIndex((i) => i.key === selected);
+  const next = visible[index + by];
+  if (!next) return;
+  select(next);
+  const row = $("rows").querySelector('.row[aria-pressed="true"]');
+  row?.scrollIntoView({ block: "nearest" });
+  if (focus) row?.focus({ preventScroll: true });
+}
+$("before").onclick = () => move(-1);
+$("after").onclick = () => move(1);
+function drawRows() {
+  const field = $("group").value;
+  const container = $("rows");
+  const content = document.createDocumentFragment();
+  container.style.setProperty(
+    "--key-width",
+    Math.min(120, Math.max(54, ...rows.map((i) => i.key.length * 7.2))) + "px",
+  );
+  visible = [];
+  for (const [name, items] of groups(rows, field)) {
+    if (name) {
+      const header = el("button", "heading");
+      header.dataset.group = name;
+      header.setAttribute("aria-expanded", String(!collapsed.has(name)));
+      const chevron = icon("down", 13);
+      chevron.classList.add("fold");
+      header.append(
+        field === "status" ? status(name) : priority(name),
+        el("span", "", label(name)),
+        el("span", "quantity", items.length),
+        chevron,
+      );
+      header.onclick = () => {
+        if (collapsed.has(name)) collapsed.delete(name);
+        else collapsed.add(name);
+        const y = container.scrollTop;
+        drawRows();
+        const replacement = [...container.querySelectorAll(".heading")].find(
+          (n) => n.dataset.group === name,
+        );
+        container.scrollTop = y;
+        replacement?.focus({ preventScroll: true });
+        if (!visible.some((i) => i.key === selected)) select(visible[0]);
+      };
+      content.append(header);
+    }
+    if (collapsed.has(name)) continue;
+    for (const i of items) {
+      const row = issueRow(i);
+      row.onclick = () => select(i, true);
+      content.append(row);
+      visible.push(i);
+    }
+  }
+  if (!rows.length) {
+    const empty = el("div", "empty");
+    empty.append(
+      icon("search", 22),
+      el(
+        "strong",
+        "",
+        $("query").value ? "No matching issues" : "No issues in this view",
+      ),
+    );
+    if ($("query").value) {
+      const clear = el("button", "", "Clear search");
+      clear.onclick = () => {
+        $("query").value = "";
+        $("query").focus();
+        load();
+      };
+      empty.append(clear);
+    }
+    content.append(empty);
+  }
+  container.replaceChildren(content);
+  highlight();
+}
+$("group").onchange = () => {
+  collapsed.clear();
+  $("groupLabel").textContent = $("group").selectedOptions[0].textContent;
+  drawRows();
+  if (!selected) select(visible[0]);
+  $("rows")
+    .querySelector('.row[aria-pressed="true"]')
+    ?.scrollIntoView({ block: "nearest" });
+};
 function render(page, background = false) {
   const prev = rows.find((row) => row.key === selected);
   const scroll = $("rows").scrollTop;
@@ -112,27 +262,8 @@ function render(page, background = false) {
 
   offset = page.offset;
   $("count").textContent = page.total;
-  $("rows").replaceChildren();
-  for (const i of rows) {
-    const button = el("button", "row");
-    button.dataset.key = i.key;
-    button.setAttribute("aria-pressed", String(i.key === selected));
-    button.append(
-      el("span", "key", i.key),
-      el("span", "name", i.title),
-      status(i),
-    );
-    button.onclick = () => select(i, true);
-    $("rows").append(button);
-  }
-  if (!rows.length)
-    $("rows").append(
-      el(
-        "div",
-        "empty",
-        $("query").value ? "No matching issues" : "No issues in this view",
-      ),
-    );
+  if (!background) collapsed.clear();
+  drawRows();
   $("rows").scrollTop = 0;
   $("pages").hidden = !offset && page.total <= page.limit;
   $("prev").disabled = offset === 0;
@@ -140,7 +271,7 @@ function render(page, background = false) {
   $("range").textContent = rows.length
     ? offset + 1 + "–" + (offset + rows.length) + " of " + page.total
     : "No results";
-  const next = rows.find((i) => i.key === selected) ?? rows[0];
+  const next = visible.find((i) => i.key === selected) ?? visible[0];
   if (!background || !prev || next !== prev) select(next);
   if (background) {
     $("rows").scrollTop = scroll;
@@ -151,7 +282,7 @@ function render(page, background = false) {
         ?.focus({ preventScroll: true });
   } else {
     $("rows")
-      .querySelector('[aria-pressed="true"]')
+      .querySelector('.row[aria-pressed="true"]')
       ?.scrollIntoView({ block: "nearest" });
   }
 }
@@ -159,6 +290,7 @@ function failure() {
   $("err").textContent =
     "Couldn’t read Upkeep. Check Executor and try Refresh.";
   rows = [];
+  visible = [];
   select();
   $("rows").replaceChildren();
   $("count").textContent = "";
@@ -222,7 +354,11 @@ function load(start = 0, wait = 0, background = false) {
   }, wait);
 }
 $("refresh").onclick = () => load(offset);
-$("query").oninput = () => load(0, 240);
+$("query").oninput = () => {
+  if ($("main").classList.contains("reading"))
+    $("main").classList.remove("reading");
+  load(0, 240);
+};
 for (const button of scopes)
   button.onclick = () => {
     scope = button.dataset.scope;
@@ -233,27 +369,35 @@ for (const button of scopes)
 $("next").onclick = () => load(offset + 25);
 $("prev").onclick = () => load(Math.max(0, offset - 25));
 document.onkeydown = (e) => {
-  if (e.target.closest(".launch")) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-  if (e.key === "Escape" && $("main").classList.contains("reading"))
-    return back();
+  if (
+    e.target.closest(".launch,select") ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    e.isComposing
+  )
+    return;
+  const reading = $("main").classList.contains("reading");
+  if (e.key === "Escape") {
+    if (e.target === $("query") && !$("query").value) $("query").blur();
+    else if (reading) back();
+    return;
+  }
   if (e.key === "/" && e.target !== $("query")) {
     e.preventDefault();
-    $("main").classList.remove("reading");
+    if (reading) back();
     $("query").focus();
     return;
   }
-  if (!rows.length || $("main").classList.contains("reading")) return;
-  const i = rows.findIndex((row) => row.key === selected);
-  if (e.key === "Enter" && e.target === $("query")) select(rows[i], true);
+  if (!visible.length || reading) return;
+  if (e.key === "Enter" && e.target === $("query"))
+    select(
+      visible.find((i) => i.key === selected),
+      true,
+    );
   if (["ArrowUp", "ArrowDown"].includes(e.key)) {
     e.preventDefault();
-    select(
-      rows[(i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length],
-    );
-    const row = $("rows").querySelector('[aria-pressed="true"]');
-    row.scrollIntoView({ block: "nearest" });
-    if (e.target !== $("query")) row.focus();
+    move(e.key === "ArrowDown" ? 1 : -1, e.target !== $("query"));
   }
 };
 app.ontoolresult = (r) => {

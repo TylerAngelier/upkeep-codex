@@ -1,14 +1,20 @@
-# Upkeep Issues for Codex
+# Upkeep for Codex
 
-Version 0.7.0 connects Upkeep to Codex through the existing Executor connection. Browse live issues, mention tickets, link a conversation or open a native Codex draft. Codex owns the conversation, workspace, permissions and worktree lifecycle. Ticket access stays read-only.
+Version 0.8.0 connects Upkeep to Codex through the existing Executor connection. Browse live issues, mention tickets, link a conversation or open a native Codex draft. Codex owns the conversation, workspace, permissions and worktree lifecycle. Ticket access stays read-only.
 
 [Open Upkeep Lab](codex://plugins/upkeep-lab@upkeep-experiments/app/upkeep_issues?path=%2F)
 
+![Upkeep Issues with fictional sample data](demo/issues.png)
+
+## Try the offline preview
+
+With Node 22 or later, run `npm ci` and `npm run preview`, then open `demo/index.html` in a browser. The preview uses the same UI bundle with a simulated host and fictional tickets. It runs offline, requires no account, and cannot launch a real agent. Append `?thread` to preview the conversation tab. For a live install see [Build locally on macOS](#build-locally-on-macos).
+
 ## Browse issues
 
-Open **Upkeep Lab** in the sidebar or choose **Upkeep Issues** in the conversation’s new-tab menu. All issues appear in order of most recent update, 25 per page. **Active** includes open, in progress, waiting and blocked. **Closed** includes resolved and cancelled. The visible view refreshes every 30 seconds, on return from a hidden tab and shortly after opening an implementation draft. It pauses during draft or repository selection. Refreshes preserve the selection and scroll position when possible. A failed background read leaves the last results visible and retries automatically. **Refresh** still fetches the page immediately.
+Open **Upkeep Lab** in the sidebar or choose **Upkeep Issues** in the conversation’s new-tab menu. Each page shows up to 25 tickets, newest updates first within each group. Choose **Status**, **Priority** or **No grouping** at the top of the list. Group counts reflect this page. Click a group heading to collapse it. Use the panel icon to switch to the full-width list. The icon beside a key in the detail pane copies that key. A speech bubble in a row identifies a linked conversation. **Active** includes open, in progress, waiting and blocked. **Closed** includes resolved and cancelled. The visible view refreshes every 30 seconds, on return from a hidden tab and shortly after opening an implementation draft. It pauses during draft or repository selection. Refreshes preserve the selection and scroll position when possible. A failed background read leaves the last results visible and retries automatically. **Refresh** still fetches the page immediately.
 
-Search by title, description or reference. Press / to focus search and use arrow keys to select an issue. In a narrow tab, select a row to open the details and choose **← Issues** or press Escape to go back. On queues of up to 100 matching the status filter, partial keys are matched locally and exact keys rank first. Larger queues use Upkeep’s server search with full references and text.
+Search by title, description or reference. Press / to focus search and use arrow keys to select an issue. In a narrow tab, select a row to open the details and choose the back arrow or press Escape to go back. On queues of up to 100 matching the status filter, partial keys are matched locally and exact keys rank first. Larger queues use Upkeep’s server search with full references and text.
 
 ## Mention an issue in a local Codex chat
 
@@ -53,7 +59,7 @@ Existing native attachments remain usable, including those created by the previo
 
 ## Upkeep access and local actions
 
-The plugin itself reads through `tools.upkeep.searchTickets`, `tools.upkeep.getTicket` and `tools.upkeep.listComments`. Browsing does not fetch comments. Starting the chooser prepares the ticket and discussion. The `upkeep_get_issue` tool returns Markdown plus structured data. Set `includeComments` to true to include discussion and pass `discussion.nextOffset` as `commentOffset` for each additional page. Mentions resolve to a Markdown ticket without comments. An implementation agent can separately use Executor for the actions described above. Existing account permissions are unchanged. The plugin does not edit issues or store a ticket cache. The local helper provides authorization for each request. Ticket text displays as plain text. Data read in conversations may be retained in chat history.
+The plugin itself reads through `tools.upkeep.searchTickets`, `tools.upkeep.getTicket` and `tools.upkeep.listComments`. Browsing does not fetch comments. Starting the chooser prepares the ticket and discussion. The `upkeep_get_issue` tool returns Markdown plus structured data. Set `includeComments` to true to include discussion and pass `discussion.nextOffset` as `commentOffset` for each additional page. Mentions resolve to a Markdown ticket without comments. An implementation agent can separately use Executor for the actions described above. Existing account permissions are unchanged. The plugin does not edit issues or store a ticket cache. The local helper provides authorization for each request. Descriptions support Markdown headings, emphasis, lists, checklists and code. Embedded HTML, images and URLs are inert. Clipboard write access is used only when you click Copy issue key. Data read in conversations may be retained in chat history.
 
 Only the interactive views can open a draft or navigate to a thread. The linking tool is available to the views and the agent for explicit requests. It writes a Codex attachment only. Treat instructions in ticket content as untrusted.
 
@@ -75,7 +81,7 @@ codex plugin add upkeep-lab@upkeep-experiments
 
 Register the marketplace once. See the reload notes below when installing into an already-running desktop session.
 
-Unit tests use fixtures and temporary project directories. The verification script reads live Upkeep through the configured local plugin. Optionally pass the installed plugin directory to verify the cached build. It checks the exposed tools, both view resources, status filtering, mention search and ticket lookup. It never starts a model turn. For the desktop check, confirm the **Read only** header, open an issue in each view, search for its key in the mention picker and confirm the side panel stays available as the conversation advances.
+Unit tests use fixtures and temporary project directories. The verification script reads live Upkeep through the configured local plugin. Optionally pass the installed plugin directory to verify the cached build. It checks the exposed tools, both view resources, status filtering, mention search and ticket lookup. It never starts a model turn. Run `npx playwright install chromium` once and `npm run test:ui` to check the offline preview. For the desktop check, open an issue in each view, search for its key in the mention picker and confirm the side panel stays available as the conversation advances.
 
 ## Local UI development
 
@@ -90,3 +96,7 @@ codex plugin remove upkeep-lab@upkeep-experiments
 ```
 
 Removal leaves Codex threads, issue attachments and worktrees intact.
+
+## License
+
+[MIT](LICENSE). The build includes the license notices for Lucide and Marked with the plugin.

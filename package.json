@@ -1,11 +1,13 @@
 {
   "name": "upkeep-issues-lab",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "scripts": {
     "build": "node src/build.mjs",
-    "test": "node --test src/*.test.mjs"
+    "test": "node --test src/*.test.mjs",
+    "preview": "npm run build && node demo/build.mjs",
+    "test:ui": "npm run preview && node --test demo/ui.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "1.7.5",
@@ -13,6 +15,12 @@
     "@modelcontextprotocol/server": "2.6.0",
     "@openai/mcp-extensions": "0.3.0",
     "esbuild": "0.28.2",
+    "lucide": "1.96.0",
+    "marked": "18.4.4",
     "zod": "4.6.7"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "playwright": "1.66.1"
   }
 }

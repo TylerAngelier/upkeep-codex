@@ -1,3 +1,4 @@
+import { icon } from "./view.mjs";
 import { draftHere, supportsDrafts } from "./drafts.mjs";
 
 export function controls(app, el, refreshSoon) {
@@ -20,8 +21,9 @@ export function controls(app, el, refreshSoon) {
       note.classList.toggle("problem", problem);
       note.textContent = text;
     }
-    function button(label, fn, cls = "primary") {
+    function button(label, fn, cls = "primary", glyph) {
       const b = el("button", cls, label);
+      if (glyph) b.prepend(icon(glyph, 15));
       b.onclick = fn;
       return b;
     }
@@ -46,6 +48,7 @@ export function controls(app, el, refreshSoon) {
           return;
         }
         issue.link = response.link;
+        if (response.outcome) refreshSoon();
         show();
         if (response.outcome === "already-linked")
           message("This issue already belongs to another conversation.");
@@ -62,20 +65,26 @@ export function controls(app, el, refreshSoon) {
       container.replaceChildren();
       message("");
       if (!link) {
-        container.append(button("Start in Codex", choose));
+        container.append(button("Start in Codex", choose, "primary", "start"));
         if (panel)
           container.append(
             button(
               "Link to this thread",
               () => perform("upkeep_link_issue"),
               "secondary",
+              "link",
             ),
           );
       } else if (link.stage === "current" && panel) {
         container.append(el("div", "workspace", "✓ Linked to this thread"));
       } else if (link.stage === "linked" || link.stage === "current") {
         container.append(
-          button("Open thread ↗", () => perform("upkeep_open")),
+          button(
+            "Open thread ↗",
+            () => perform("upkeep_open"),
+            "primary",
+            "chat",
+          ),
         );
       } else if (link.stage === "archived") {
         message("Linked thread archived. Restore it in Codex and refresh.");

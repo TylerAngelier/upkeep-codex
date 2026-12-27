@@ -53,6 +53,9 @@ try {
     const tool = tools.find((t) => t.name === name);
     assert.deepEqual(tool._meta.ui.visibility, ["app"]);
     const page = await client.readResource({ uri: tool._meta.ui.resourceUri });
+    assert.deepEqual(page.contents[0]._meta.ui.permissions, {
+      clipboardWrite: {},
+    });
     assert.match(page.contents[0].text, /Upkeep · Issues/);
     assert.match(page.contents[0].text, /Start in Codex/);
     assert.ok(

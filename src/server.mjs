@@ -42,7 +42,7 @@ serveStdio(async () => {
   const server = new McpServer({
     name: "upkeep-lab",
     title: "Upkeep Lab",
-    version: "0.7.0",
+    version: "0.8.0",
     icons,
   });
   createMentions(server).setHandler(
@@ -84,12 +84,13 @@ serveStdio(async () => {
     ["global", "upkeep_issues", "Upkeep Lab"],
     ["thread", "upkeep_issues_panel", "Upkeep Issues"],
   ]) {
-    const uri = `ui://upkeep-lab/${surface}-v7`;
+    const uri = `ui://upkeep-lab/${surface}-v8`;
     server.registerResource(name, uri, { title, mimeType }, async () => ({
       contents: [
         {
           uri,
           mimeType,
+          _meta: { ui: { permissions: { clipboardWrite: {} } } },
           text: (process.env.UPKEEP_UI_PATH
             ? readFileSync(process.env.UPKEEP_UI_PATH, "utf8")
             : read("issues.html")

@@ -105,7 +105,7 @@ async function executor(call) {
   const { Authorization } = z
     .object({ Authorization: z.string().min(1) })
     .parse(JSON.parse(stdout));
-  const client = new Client({ name: "upkeep-issues", version: "0.7.0" });
+  const client = new Client({ name: "upkeep-issues", version: "0.8.0" });
   const timeout = AbortSignal.timeout(10000);
   const transport = new StreamableHTTPClientTransport(endpoint, {
     requestInit: { headers: { Authorization } },
